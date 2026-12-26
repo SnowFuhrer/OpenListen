@@ -60,7 +60,7 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .build()
-        player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this, CaptionedRenderers(this, app.captions))
             .setMediaSourceFactory(ProgressiveMediaSource.Factory(dataSources))
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
@@ -111,6 +111,7 @@ class PlaybackService : MediaSessionService() {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem?.mediaId == currentId) return // our own reconnect
             currentId = mediaItem?.mediaId
+            app.captions.clear()
             reconnect?.cancel()
             policy.onHealthy()
         }

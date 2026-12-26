@@ -123,7 +123,7 @@ fun rememberPlayerConnection(): PlayerConnection {
 
 /** Pinned to the bottom, so no description can push it off the screen. */
 @Composable
-fun PlayerBar(player: PlayerConnection) {
+fun PlayerBar(player: PlayerConnection, captions: Captions) {
     if (player.failed) Text("Couldn't start the player", Modifier.padding(20.dp))
     val ui = player.ui ?: return
     Surface(tonalElevation = 3.dp) {
@@ -139,6 +139,7 @@ fun PlayerBar(player: PlayerConnection) {
                 )
                 Text(ui.label, style = MaterialTheme.typography.bodySmall)
             }
+            CaptionButton(captions)
             Button(player::togglePlay) { Text(if (ui.playWhenReady) "Pause" else "Play") }
             TextButton(player::close) { Text("Close") }
         }

@@ -62,6 +62,7 @@ private fun MainScreen(app: OpenListenApp) {
         HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
             if (page == 0) ListenScreen(app, streams) else RecordingsScreen(app, player)
         }
-        PlayerBar(player)
+        if (player.ui != null) CaptionPanel(app.captions)
+        PlayerBar(player, app.captions)
     }
 }

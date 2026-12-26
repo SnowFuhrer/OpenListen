@@ -14,8 +14,8 @@ android {
         applicationId = "app.openlisten"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     // Only set when GitHub Actions builds a release. See scripts/setup-signing.sh.
@@ -31,9 +31,22 @@ android {
     }
 
     buildFeatures { compose = true }
+    // The speech recogniser is 24 MB, or 9 MB compressed, and releases are downloaded whole.
+    packaging { jniLibs.useLegacyPackaging = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// Captions need a 64-bit ARM phone. Leaving out the recogniser elsewhere, instead of using
+// abiFilters, still lets every other phone install the app.
+androidComponents.onVariants { variant ->
+    val without = mutableListOf("armeabi-v7a", "x86")
+    if (variant.buildType != "debug") without += "x86_64" // for the emulator
+    without.forEach {
+        variant.packaging.jniLibs.excludes.add("lib/$it/libsherpa-onnx-jni.so")
+        variant.packaging.jniLibs.excludes.add("lib/$it/libonnxruntime.so")
     }
 }
 
@@ -49,4 +62,5 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.coroutines.android)
+    implementation(libs.sherpa.onnx) { artifact { type = "aar" } }
 }
