@@ -158,6 +158,89 @@ class LiveRecordingTest {
         assertEquals("a-new-address", source.opened.last())
     }
 
+    private fun waiting(source: StreamSource, clock: () -> Long, sleep: (Long) -> Unit) =
+        LiveRecording(
+            source, "a", "a", recorder("a"), waitForStart = true, clock = clock, sleep = sleep,
+        )
+
+    @Test
+    fun waitsForTheStreamToStartEvenThroughFailedChecks() {
+        var now = 0L
+        val start = 3 * 60 * 60_000L
+        val end = start + 60 * 60_000L
+        val source = FakeSource {
+            assertTrue(now >= start, "connected while offline")
+            object : AudioConnection {
+                override fun read(buffer: ByteArray): Int {
+                    now += 1_000
+                    return if (now < end) 1 else -1
+                }
+                override fun close() = Unit
+            }
+        }
+        source.status = {
+            when (now) {
+                in 0 until start / 2 -> StreamStatus.Offline("off")
+                in start / 2 until start -> StreamStatus.Unknown("no network")
+                in start until end -> StreamStatus.Online
+                else -> StreamStatus.Offline("off")
+            }
+        }
+        val changes = mutableListOf<Boolean>()
+        val folder = File(root, "a")
+        val recorder = StreamRecorder(folder, { Instant.ofEpochMilli(now) })
+        val result = LiveRecording(
+            source, "a", "a", recorder, waitForStart = true, onWaiting = { changes += it },
+            clock = { now }, sleep = { now += it },
+        ).run("name")
+
+        assertEquals(LiveRecording.End.StreamEnded, result.end)
+        assertEquals("name_19700101_030000.mp3", result.file!!.name)
+        assertEquals("a-new-address", source.opened.first())
+        assertEquals(listOf(true, false), changes)
+    }
+
+    @Test
+    fun keepsWaitingAfterASoundCheck() {
+        var now = 0L
+        val minute = 60_000L
+        fun isLive() = now in 10 * minute until 12 * minute || now in 60 * minute until 90 * minute
+        val source = FakeSource {
+            if (!isLive()) lost()
+            object : AudioConnection {
+                override fun read(buffer: ByteArray): Int {
+                    now += 1_000
+                    return if (isLive()) 1 else -1
+                }
+                override fun close() = Unit
+            }
+        }
+        source.status = { if (isLive()) StreamStatus.Online else StreamStatus.Offline("off") }
+        val result = waiting(source, { now }, { now += it }).run("name")
+
+        assertEquals(LiveRecording.End.StreamEnded, result.end)
+        assertTrue(now in 92 * minute..94 * minute, "ended at $now ms")
+        assertTrue(result.file!!.length() > 31 * 60)
+        assertEquals(1, File(root, "a").listFiles()!!.size)
+    }
+
+    @Test
+    fun stopsWaitingAfterADayOrWhenAsked() {
+        var now = 0L
+        val source = FakeSource { lost() }
+        source.status = { StreamStatus.Offline("off") }
+        val late = waiting(source, { now }, { now += it }).run("name")
+        assertEquals(LiveRecording.Result(LiveRecording.End.NeverStarted, null), late)
+        assertEquals(24 * 60 * 60_000L, now)
+
+        val recording = LiveRecording(source, "a", "a", recorder("a"), waitForStart = true)
+        assertEquals(LiveRecording.State.WAITING, recording.state)
+        val result = recording.runInBackground()
+        recording.stop()
+        assertEquals(LiveRecording.Result(LiveRecording.End.Stopped, null), result.await())
+        assertEquals(0, source.opened.size)
+    }
+
     @Test
     fun stopsWithTheAudioSavedWhenStorageRunsLow() {
         var now = 0L

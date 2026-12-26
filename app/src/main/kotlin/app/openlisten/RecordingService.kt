@@ -32,7 +32,7 @@ class RecordingService : Service() {
         @Suppress("DEPRECATION") // The replacement only works while the screen is on.
         wifiLock = applicationContext.getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "OpenListen:recording")
-        wifiLock.acquire()
+        wifiLock.setReferenceCounted(false)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -52,8 +52,11 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun show(active: List<ActiveRecording>) =
-        startForeground(NOTIFICATION_ID, Notifications.ongoing(this, active.map { it.name }))
+    private fun show(active: List<ActiveRecording>) {
+        startForeground(NOTIFICATION_ID, Notifications.ongoing(this, active))
+        // Waiting can take hours and needs no fast Wi-Fi, so save the battery until then.
+        if (active.any { !it.isWaiting }) wifiLock.acquire() else wifiLock.release()
+    }
 
     override fun onDestroy() {
         scope.cancel()

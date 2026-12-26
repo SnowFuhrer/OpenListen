@@ -110,12 +110,12 @@ fun ListenScreen(app: App) {
         streams.found?.let { stream ->
             Text(stream.name, style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (stream.isLive && stream.audioUrl != null) {
-                    Button({ streams.listen(stream) }) { Text("Listen") }
+                if (stream.audioUrl != null) {
+                    if (stream.isLive) Button({ streams.listen(stream) }) { Text("Listen") }
                     OutlinedButton(
                         { streams.record(stream.alias) },
                         enabled = recordings.none { it.alias == stream.alias },
-                    ) { Text("Record") }
+                    ) { Text(if (stream.isLive) "Record" else "Record when it starts") }
                 }
                 if (streams.saved.none { it.first == stream.alias }) {
                     OutlinedButton({ streams.save(stream) }) { Text("Save stream") }
@@ -170,10 +170,11 @@ private fun ActiveRecordings(recordings: List<ActiveRecording>, onStop: (ActiveR
             value = System.nanoTime()
         }
     }
-    Text("Recording now", style = MaterialTheme.typography.titleMedium)
+    Text("Recording", style = MaterialTheme.typography.titleMedium)
     recordings.forEach { recording ->
         val state = recording.live.state
         val label = when (state) {
+            LiveRecording.State.WAITING -> "Waiting for the stream to start"
             LiveRecording.State.CONNECTING -> "Connecting…"
             LiveRecording.State.RECORDING -> "Recording"
             LiveRecording.State.RECONNECTING -> "Reconnecting…"

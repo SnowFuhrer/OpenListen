@@ -70,12 +70,12 @@ class Streams(private val app: App, private val scope: CoroutineScope) {
         stream.audioUrl?.let { app.player.playLive(stream.alias, stream.name, it) }
     }
 
-    /** Records without playing. Leaves any stream that is open or playing as it is. */
+    /** Records without playing, once the stream is live. Leaves any stream that is open or playing as it is. */
     fun record(input: String) {
         notice = "Checking…"
         scope.launch {
             val result = withContext(Dispatchers.IO) { app.source.lookup(input) }
-            notice = problem(result)
+            notice = obstacle(result)
             if (notice == null) app.recordings.start((result as Lookup.Found).stream)
         }
     }
@@ -92,16 +92,18 @@ class Streams(private val app: App, private val scope: CoroutineScope) {
 
     private fun load() = favourites.all.toList().sortedBy { it.second.lowercase() }
 
-    private fun problem(result: Lookup): String? = when (result) {
+    /** Why the stream can't be played right now. */
+    private fun problem(result: Lookup): String? = obstacle(result)
+        ?: (result as Lookup.Found).stream.takeIf { !it.isLive }?.let { "${it.name} is not live right now" }
+
+    /** Why the stream can't be played or recorded, even once it is live. */
+    private fun obstacle(result: Lookup): String? = when (result) {
         is Lookup.Failed -> "Couldn't check the stream: ${result.reason}"
         Lookup.NotFound ->
             "No stream has that exact name. Pick a search result, or check the spelling."
-        is Lookup.Found -> when {
-            result.stream.audioUrl == null ->
-                "The site doesn't offer this stream without signing in"
-            !result.stream.isLive -> "${result.stream.name} is not live right now"
-            else -> null
-        }
+        is Lookup.Found ->
+            if (result.stream.audioUrl != null) null
+            else "The site doesn't offer this stream without signing in"
     }
 }
 

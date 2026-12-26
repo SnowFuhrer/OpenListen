@@ -85,12 +85,12 @@ class StreamActions(
         stream.audioUrl?.let { player.play(stream.alias, stream.name, Uri.parse(it)) }
     }
 
-    /** Records without playing. Leaves any stream that is open or playing as it is. */
+    /** Records without playing, once the stream is live. Leaves any stream that is open or playing as it is. */
     fun record(input: String) {
         notice = "Checking…"
         scope.launch {
             val result = withContext(Dispatchers.IO) { app.source.lookup(input) }
-            notice = problem(result)
+            notice = obstacle(result)
             if (notice == null) app.recording.start((result as Lookup.Found).stream)
         }
     }
@@ -103,16 +103,18 @@ class StreamActions(
         saved = favourites.remove(id)
     }
 
-    private fun problem(result: Lookup): String? = when (result) {
+    /** Why the stream can't be played right now. */
+    private fun problem(result: Lookup): String? = obstacle(result)
+        ?: (result as Lookup.Found).stream.takeIf { !it.isLive }?.let { "${it.name} is not live right now" }
+
+    /** Why the stream can't be played or recorded, even once it is live. */
+    private fun obstacle(result: Lookup): String? = when (result) {
         is Lookup.Failed -> "Couldn't check the stream: ${result.reason}"
         Lookup.NotFound ->
             "No stream has that exact name. Pick a search result, or check the spelling."
-        is Lookup.Found -> when {
-            result.stream.audioUrl == null ->
-                "The site doesn't offer this stream without signing in"
-            !result.stream.isLive -> "${result.stream.name} is not live right now"
-            else -> null
-        }
+        is Lookup.Found ->
+            if (result.stream.audioUrl != null) null
+            else "The site doesn't offer this stream without signing in"
     }
 }
 
@@ -179,12 +181,12 @@ fun ListenScreen(app: OpenListenApp, streams: StreamActions) {
         streams.found?.let { stream ->
             Text(stream.name, style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (stream.isLive && stream.audioUrl != null) {
-                    Button({ streams.listen(stream) }) { Text("Listen") }
+                if (stream.audioUrl != null) {
+                    if (stream.isLive) Button({ streams.listen(stream) }) { Text("Listen") }
                     OutlinedButton(
                         { streams.record(stream.alias) },
                         enabled = recordings.none { it.alias == stream.alias },
-                    ) { Text("Record") }
+                    ) { Text(if (stream.isLive) "Record" else "Record when it starts") }
                 }
                 if (streams.saved.none { it.first == stream.alias }) {
                     OutlinedButton({ streams.save(stream) }) { Text("Save stream") }
@@ -240,10 +242,11 @@ private fun ActiveRecordings(recordings: List<ActiveRecording>, onStop: (ActiveR
             value = SystemClock.elapsedRealtime()
         }
     }
-    Text("Recording now", style = MaterialTheme.typography.titleMedium)
+    Text("Recording", style = MaterialTheme.typography.titleMedium)
     recordings.forEach { recording ->
         val state = recording.live.state
         val label = when (state) {
+            LiveRecording.State.WAITING -> "Waiting for the stream to start"
             LiveRecording.State.CONNECTING -> "Connecting…"
             LiveRecording.State.RECORDING -> "Recording"
             LiveRecording.State.RECONNECTING -> "Reconnecting…"

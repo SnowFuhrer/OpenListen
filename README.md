@@ -7,6 +7,11 @@ One stream plays at a time, and any number can record. Each recording has its ow
 so it doesn't depend on what is playing. `LiveRecording` saves the MP3 stream's bytes as they
 are. Listening to a stream while recording it downloads it twice.
 
+Recording a stream that is offline waits for it to start. The site is asked every 30 seconds, for
+up to 24 hours. If the stream ends again within 10 minutes, that was probably a sound check, so the
+recording goes back to waiting and adds the service to the same file. The phone needs to stay on, or
+the computer awake with the app open.
+
 A recording stops and saves itself when:
 
 - the site has reported the stream offline for 140 seconds. This is checked every 30 seconds

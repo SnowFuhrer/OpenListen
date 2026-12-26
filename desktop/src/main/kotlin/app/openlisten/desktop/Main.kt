@@ -123,8 +123,8 @@ private fun QuitDialog(count: Int, onDismiss: () -> Unit, onQuit: () -> Unit) {
         title = { Text(if (count == 1) "Stop recording?" else "Stop $count recordings?") },
         text = {
             Text(
-                "Closing the app ends and saves what is being recorded. " +
-                    "To keep recording, minimise the window instead.",
+                "The app can't record or wait for a stream while it is closed. Anything recorded " +
+                    "so far is saved. To keep going, minimise the window instead.",
             )
         },
         confirmButton = { TextButton(onQuit) { Text("Stop and close") } },

@@ -18,9 +18,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
-class ActiveRecording(val alias: String, val name: String, val live: LiveRecording) {
-    val startedAt = System.nanoTime()
-}
+/** [startedAt] is when it began recording, or waiting if [isWaiting]. */
+data class ActiveRecording(
+    val alias: String,
+    val name: String,
+    val live: LiveRecording,
+    val isWaiting: Boolean,
+    val startedAt: Long = System.nanoTime(),
+)
 
 data class SavedRecording(
     val file: File,
@@ -58,15 +63,16 @@ class Recordings(
         folders().forEach { StreamRecorder(it).recover() }
     }
 
+    /** If the stream isn't live yet, this waits until it is. */
     fun start(stream: Stream) {
         val audioUrl = stream.audioUrl ?: return
         if (_active.value.any { it.alias == stream.alias }) return
         val folder = File(root, StreamRecorder.folderName(stream.alias))
         val live = LiveRecording(
             source, stream.alias, audioUrl, StreamRecorder(folder), hasSpace = { hasSpace(folder) },
+            waitForStart = !stream.isLive, onWaiting = { setWaiting(stream.alias, it) },
         )
-        val recording = ActiveRecording(stream.alias, stream.name, live)
-        _active.update { it + recording }
+        _active.update { it + ActiveRecording(stream.alias, stream.name, live, !stream.isLive) }
         scope.launch {
             val result = withContext(threads) { live.run(stream.name) }
             _saved.update { it + 1 }
@@ -75,7 +81,14 @@ class Recordings(
             if (result.end != End.Stopped) {
                 launch("notify-send", "--app-name=OpenListen", "--icon=openlisten", "Recording finished", message)
             }
-            _active.update { it - recording }
+            _active.update { list -> list.filter { it.live !== live } }
+        }
+    }
+
+    private fun setWaiting(alias: String, isWaiting: Boolean) = _active.update { list ->
+        list.map {
+            if (it.alias != alias || it.isWaiting == isWaiting) it
+            else it.copy(isWaiting = isWaiting, startedAt = System.nanoTime())
         }
     }
 
@@ -122,6 +135,7 @@ class Recordings(
             End.Stopped -> null
             End.StreamEnded -> "The stream ended."
             End.NoAudio -> "No audio for 30 minutes, so recording stopped."
+            End.NeverStarted -> "The stream didn't start within 24 hours, so recording stopped."
             End.LowStorage -> "Storage is almost full, so recording stopped."
             is End.Failed -> "Recording stopped: ${end.reason}."
         }

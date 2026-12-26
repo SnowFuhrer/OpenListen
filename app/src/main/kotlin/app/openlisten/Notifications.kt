@@ -21,20 +21,25 @@ object Notifications {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
-    fun ongoing(context: Context, names: List<String>): Notification {
+    fun ongoing(context: Context, active: List<ActiveRecording>): Notification {
         val stopAll = PendingIntent.getService(
             context, 0, RecordingService.stopAllIntent(context), PendingIntent.FLAG_IMMUTABLE,
         )
+        val (waiting, recording) = active.partition { it.isWaiting }
+        val title = listOfNotNull(
+            recording.size.takeIf { it > 0 || waiting.isEmpty() }?.let { "Recording ${streams(it)}" },
+            waiting.size.takeIf { it > 0 }?.let { "Waiting for ${streams(it)} to start" },
+        ).joinToString(" · ")
         return builder(context)
-            .setContentTitle(
-                if (names.size == 1) "Recording 1 stream" else "Recording ${names.size} streams",
-            )
-            .setContentText(names.joinToString(", "))
+            .setContentTitle(title)
+            .setContentText((recording + waiting).joinToString(", ") { it.name })
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(0, if (names.size == 1) "Stop" else "Stop all", stopAll)
+            .addAction(0, if (active.size == 1) "Stop" else "Stop all", stopAll)
             .build()
     }
+
+    private fun streams(count: Int) = if (count == 1) "1 stream" else "$count streams"
 
     /** Says why a recording ended by itself, since the app may not be on screen. */
     @SuppressLint("MissingPermission") // areAllowed checks it

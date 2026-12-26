@@ -41,7 +41,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Records live audio streams the user chose, without playing them, until each stream ends or the user stops it. A live stream can't be paused, scheduled for later or resumed, and services often outlast the dataSync time limit." />
+                android:value="Records live audio streams the user chose, without playing them, until each stream ends or the user stops it. If a stream isn't live yet, waits for it to start, which can be at any time. A live stream can't be paused or resumed, and services often outlast the dataSync time limit." />
         </service>
     </application>
 </manifest>

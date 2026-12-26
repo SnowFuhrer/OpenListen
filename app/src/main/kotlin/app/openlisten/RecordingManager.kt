@@ -19,14 +19,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Stays in the list until its file is saved. */
-class ActiveRecording(
+/**
+ * Stays in the list until its file is saved. [startedAt] is when it began recording, or
+ * waiting if [isWaiting].
+ */
+data class ActiveRecording(
     val alias: String,
     val name: String,
     val live: LiveRecording,
-) {
-    val startedAt = SystemClock.elapsedRealtime()
-}
+    val isWaiting: Boolean,
+    val startedAt: Long = SystemClock.elapsedRealtime(),
+)
 
 /**
  * Runs any number of recordings side by side, each into private storage first, then
@@ -56,6 +59,7 @@ class RecordingManager(
         scope.launch { export() }
     }
 
+    /** If the stream isn't live yet, this waits until it is. */
     fun start(stream: Stream) {
         val audioUrl = stream.audioUrl ?: return
         if (isRecording(stream.alias)) return
@@ -69,17 +73,24 @@ class RecordingManager(
         val folder = File(root, StreamRecorder.folderName(stream.alias))
         val live = LiveRecording(
             source, stream.alias, audioUrl, StreamRecorder(folder),
-            hasSpace = ::hasSpace, clock = SystemClock::elapsedRealtime,
+            hasSpace = ::hasSpace, waitForStart = !stream.isLive,
+            onWaiting = { setWaiting(stream.alias, it) }, clock = SystemClock::elapsedRealtime,
         )
-        val recording = ActiveRecording(stream.alias, stream.name, live)
-        _active.update { it + recording }
+        _active.update { it + ActiveRecording(stream.alias, stream.name, live, !stream.isLive) }
         scope.launch {
             val result = withContext(Dispatchers.IO) { live.run(stream.name) }
             export()
             val message = describe(stream.name, folder.name, result)
             tell(message)
             if (result.end != End.Stopped) Notifications.finished(context, stream.alias, message)
-            _active.update { it - recording }
+            _active.update { list -> list.filter { it.live !== live } }
+        }
+    }
+
+    private fun setWaiting(alias: String, isWaiting: Boolean) = _active.update { list ->
+        list.map {
+            if (it.alias != alias || it.isWaiting == isWaiting) it
+            else it.copy(isWaiting = isWaiting, startedAt = SystemClock.elapsedRealtime())
         }
     }
 
@@ -102,6 +113,7 @@ class RecordingManager(
             End.Stopped -> null
             End.StreamEnded -> "The stream ended."
             End.NoAudio -> "No audio for 30 minutes, so recording stopped."
+            End.NeverStarted -> "The stream didn't start within 24 hours, so recording stopped."
             End.LowStorage -> "Storage is almost full, so recording stopped."
             is End.Failed -> "Recording stopped: ${end.reason}."
         }
