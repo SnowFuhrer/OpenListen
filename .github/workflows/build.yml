@@ -1,18 +1,120 @@
 name: Build
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
       - run: ./gradlew :core:test :app:assembleDebug
-      - uses: actions/upload-artifact@v4
+      - run: mv app/build/outputs/apk/debug/app-debug.apk OpenListen-debug.apk
+      - uses: actions/upload-artifact@v7
         with:
-          name: openlisten-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: OpenListen-debug.apk
+          archive: false # download the plain .apk, not a zip
+          if-no-files-found: error
+
+  # Publishes versionName from app/build.gradle.kts, unless it has a release already.
+  release:
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check whether to release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          version=$(sed -nE 's/^ *versionName = "([0-9A-Za-z.-]+)" *$/\1/p' app/build.gradle.kts)
+          if [ -z "$version" ]; then
+            echo "::error::Couldn't read versionName from app/build.gradle.kts"
+            exit 1
+          fi
+
+          if error=$(gh release view "v$version" --json tagName 2>&1 >/dev/null); then
+            echo "Release v$version already exists, so there is nothing to publish." |
+              tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif [ "$error" != "release not found" ]; then
+            echo "::error::Couldn't check for release v$version: $error"
+            exit 1
+          fi
+
+          missing=
+          for name in SIGNING_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::v$version was not released. Missing signing secrets:$missing"
+            {
+              echo "### v$version was not released"
+              echo "These repository secrets are missing:$missing"
+              echo
+              echo "Run \`scripts/setup-signing.sh\` once, then run this workflow again."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.version
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build the signed APK
+        if: steps.check.outputs.version
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$SIGNING_KEYSTORE_FILE"' EXIT
+          (umask 077; printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$SIGNING_KEYSTORE_FILE")
+          ./gradlew --no-daemon :app:assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk "OpenListen-$VERSION.apk"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "OpenListen-$VERSION.apk"
+
+      - name: Publish the release
+        if: steps.check.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "OpenListen-$VERSION.apk" \
+            --target "$GITHUB_SHA" --title "OpenListen $VERSION" --generate-notes |
+            tee -a "$GITHUB_STEP_SUMMARY"

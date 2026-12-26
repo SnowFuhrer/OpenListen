@@ -17,6 +17,19 @@ android {
         versionCode = 3
         versionName = "0.3"
     }
+
+    // Only set when GitHub Actions builds a release. See scripts/setup-signing.sh.
+    val keystore = providers.environmentVariable("SIGNING_KEYSTORE_FILE").orNull
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").get()
+            keyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").get()
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
