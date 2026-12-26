@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- The audio server only gave the bot plain HTTP, so allow it for this site alone. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">listentochurch.com</domain>
+    </domain-config>
+</network-security-config>
