@@ -14,20 +14,9 @@ A recording stops and saves itself when:
 - no audio has arrived for 30 minutes.
 - free storage falls below about 500 MB, plus room to copy the largest recording.
 
-## Linux
-
-The `.deb` in each release is for 64-bit Intel and AMD computers with Linux Mint, Ubuntu or Debian.
-It has the same features as the Android app. Recordings go to `OpenListen` in the music folder.
-Closing the window stops them, so minimise it instead. The computer doesn't go to sleep by itself
-while something plays or records.
-
 `./gradlew :desktop:deb` builds it into `desktop/build`. The MP3 decoder is
 [JLayer](http://www.javazoom.net/javalayer/javalayer.html) (LGPL).
 
-## Updates
-
-The app asks GitHub for the newest release each time it opens, which can be turned off in the
-settings. If there is a newer one, it offers the download, and the browser fetches it.
 
 ## Captions
 

@@ -14,8 +14,8 @@ android {
         applicationId = "app.openlisten"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
 
     // Only set when GitHub Actions builds a release. See scripts/setup-signing.sh.
