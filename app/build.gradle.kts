@@ -14,8 +14,8 @@ android {
         applicationId = "app.openlisten"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.5.1"
     }
 
     // Only set when GitHub Actions builds a release. See scripts/setup-signing.sh.
@@ -30,9 +30,24 @@ android {
         buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
 
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(
+            getDefaultProguardFile("proguard-android-optimize.txt"),
+            "proguard-rules.pro",
+        )
+    }
+
     buildFeatures { compose = true }
-    // The speech recogniser is 24 MB, or 9 MB compressed, and releases are downloaded whole.
-    packaging { jniLibs.useLegacyPackaging = true }
+    // The app is only in English, so the libraries' translations would never match it.
+    androidResources { localeFilters += "en" }
+    // Releases are downloaded whole, so compress what Android would rather have uncompressed.
+    // The speech recogniser alone is 24 MB, or 9 MB compressed.
+    packaging {
+        jniLibs.useLegacyPackaging = true
+        dex.useLegacyPackaging = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

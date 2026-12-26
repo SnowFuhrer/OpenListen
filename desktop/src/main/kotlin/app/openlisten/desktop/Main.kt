@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 fun main() {
+    loadCppRuntime()
     val showRequests = Channel<Unit>(Channel.CONFLATED)
     if (!SingleInstance.claim(File(Folders.runtime, "openlisten.sock")) { showRequests.trySend(Unit) }) {
         exitProcess(0)
@@ -100,6 +101,19 @@ fun main() {
         }
     }
     exitProcess(0)
+}
+
+/**
+ * The library that draws the window has its own copy of the C++ runtime inside. If that comes
+ * first, the system's copy mixes with it, and the captions' recogniser crashes the whole app.
+ * Some builds of Java load the system's copy themselves, but the one in the release doesn't.
+ */
+private fun loadCppRuntime() {
+    try {
+        System.load("/usr/lib/x86_64-linux-gnu/libstdc++.so.6")
+    } catch (_: UnsatisfiedLinkError) {
+        // Not a Debian system, so not one that the package is made for.
+    }
 }
 
 @Composable
