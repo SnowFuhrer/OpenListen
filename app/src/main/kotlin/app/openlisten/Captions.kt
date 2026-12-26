@@ -9,7 +9,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import app.openlisten.core.FileSetDownload
-import app.openlisten.core.RemoteFile
+import app.openlisten.core.SpeechModel
 import app.openlisten.core.Transcript
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
@@ -51,8 +51,8 @@ sealed interface CaptionModel {
 class Captions(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = context.getSharedPreferences("captions", Context.MODE_PRIVATE)
-    private val folder = File(context.filesDir, "captions/$MODEL")
-    private val files = FileSetDownload(folder, MODEL_FILES)
+    private val folder = File(context.filesDir, "captions/${SpeechModel.NAME}")
+    private val files = FileSetDownload(folder, SpeechModel.FILES)
     private var download: Job? = null
 
     /** False on phones that the APK has no recogniser for. */
@@ -258,34 +258,6 @@ class Captions(private val context: Context) {
 
         /** About 10 seconds of 44.1 kHz MP3 frames. */
         const val QUEUE_SIZE = 400
-
-        // Kroko's English community model, CC BY-SA. See the README.
-        const val MODEL = "kroko-en-2025-08-06"
-        const val MODEL_URL =
-            "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06" +
-                "/resolve/572aaf4e2e0c603c3fc2a574d096e755a178faa1/"
-
-        fun file(name: String, size: Long, sha256: String) =
-            RemoteFile(name, MODEL_URL + name, size, sha256)
-
-        val MODEL_FILES = listOf(
-            file(
-                "encoder.onnx", 70_092_599,
-                "d4881c57449d581e0770fd53fa66c2fdc6cd167d92ece7c715e603defc96d9d4",
-            ),
-            file(
-                "decoder.onnx", 617_488,
-                "455ba38466fce8d5a57e7db68a323b684079ca4d9e1dd93a740d9b2429aae3b1",
-            ),
-            file(
-                "joiner.onnx", 336_817,
-                "d406f616736350e2a7df3e39398b78eb2fc1a2ca6973a19d3853fa3227e25b52",
-            ),
-            file(
-                "tokens.txt", 6_310,
-                "396dbeb5f4858875690716084f54e90d339679d0ba3e6b5b584f3d7589254d2d",
-            ),
-        )
 
         fun config(folder: File) = OnlineRecognizerConfig(
             modelConfig = OnlineModelConfig(

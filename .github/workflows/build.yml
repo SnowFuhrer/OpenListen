@@ -19,12 +19,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: ./gradlew :core:test :app:assembleDebug
+      - run: ./gradlew :core:test :app:assembleDebug :desktop:deb
       - run: mv app/build/outputs/apk/debug/app-debug.apk OpenListen-debug.apk
       - uses: actions/upload-artifact@v7
         with:
           path: OpenListen-debug.apk
           archive: false # download the plain .apk, not a zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: desktop/build/openlisten_*_amd64.deb
+          archive: false
           if-no-files-found: error
 
   # Publishes versionName from app/build.gradle.kts, unless it has a release already.
@@ -109,6 +114,10 @@ jobs:
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs "OpenListen-$VERSION.apk"
 
+      - name: Build the Linux package
+        if: steps.check.outputs.version
+        run: ./gradlew --no-daemon :desktop:deb
+
       - name: Publish the release
         if: steps.check.outputs.version
         env:
@@ -116,5 +125,6 @@ jobs:
           VERSION: ${{ steps.check.outputs.version }}
         run: |
           gh release create "v$VERSION" "OpenListen-$VERSION.apk" \
+            "desktop/build/openlisten_${VERSION}_amd64.deb" \
             --target "$GITHUB_SHA" --title "OpenListen $VERSION" --generate-notes |
             tee -a "$GITHUB_STEP_SUMMARY"

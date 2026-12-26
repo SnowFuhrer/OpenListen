@@ -7,6 +7,8 @@ media3 = "1.8.0"
 coroutines = "1.10.2"
 serialization = "1.9.0"
 sherpaOnnx = "1.13.8"
+composeDesktop = "1.9.3"
+jlayer = "1.0.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -17,9 +19,14 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
+sherpa-onnx-jvm = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-jvm", version.ref = "sherpaOnnx" }
+sherpa-onnx-linux = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-linux-x64", version.ref = "sherpaOnnx" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+jlayer = { module = "javazoom:jlayer", version.ref = "jlayer" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }

@@ -133,12 +133,17 @@ private fun CaptionText(captions: Captions) {
 @Composable
 fun CaptionStorage(captions: Captions) {
     val model by captions.model.collectAsState()
-    if (model != CaptionModel.Ready) return
+    if (model != CaptionModel.Ready) {
+        Text(
+            "Nothing downloaded. Captions can be downloaded with the CC button by the player.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        return
+    }
     val size = Formatter.formatShortFileSize(LocalContext.current, captions.downloadBytes)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "Captions use $size of storage", Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
+            "The speech model uses $size of storage", Modifier.weight(1f),
         )
         TextButton(captions::deleteModel) { Text("Delete") }
     }

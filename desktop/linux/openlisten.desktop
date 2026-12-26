@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OpenListen
+Comment=Listen to and record ListenToChurch streams
+Exec=openlisten
+Icon=openlisten
+Categories=AudioVideo;Audio;Player;
+Keywords=church;stream;recorder;
+StartupWMClass=app-openlisten-desktop-MainKt

@@ -228,8 +228,6 @@ fun ListenScreen(app: OpenListenApp, streams: StreamActions) {
                 }
             }
         }
-
-        CaptionStorage(app.captions)
     }
 }
 

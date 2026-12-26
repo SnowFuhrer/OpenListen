@@ -22,4 +22,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "OpenListen"
-include(":core", ":app")
+include(":core", ":app", ":desktop")

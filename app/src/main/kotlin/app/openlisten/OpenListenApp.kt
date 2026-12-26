@@ -13,11 +13,14 @@ class OpenListenApp : Application() {
         private set
     lateinit var captions: Captions
         private set
+    lateinit var updates: Updates
+        private set
 
     override fun onCreate() {
         super.onCreate()
         library = RecordingLibrary(contentResolver)
         recording = RecordingManager(this, source, library)
         captions = Captions(this)
+        updates = Updates(this)
     }
 }
