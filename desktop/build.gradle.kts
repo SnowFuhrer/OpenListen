@@ -74,9 +74,9 @@ compose.desktop {
                 iconFile.set(layout.projectDirectory.file("windows/openlisten.ico"))
                 // Never change this. It is how a new version finds and replaces the old one.
                 upgradeUuid = "52d9e583-0b51-4241-a8a0-b293981037df"
-                // Needs no administrator. The app's own data is in LocalAppData/OpenListen.
+                // Needs no administrator. It goes into LocalAppData/OpenListen, as jpackage can't
+                // make such an installer for a folder inside another one.
                 perUserInstall = true
-                installationPath = "Programs/OpenListen"
                 menu = true
                 shortcut = true
             }

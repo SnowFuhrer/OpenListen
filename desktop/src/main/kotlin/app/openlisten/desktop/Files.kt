@@ -15,8 +15,11 @@ object Folders {
     private val home = File(System.getProperty("user.home"))
     private val config =
         if (isWindows) own("APPDATA", "AppData/Roaming") else own("XDG_CONFIG_HOME", ".config")
+
+    /** Not in LocalAppData/OpenListen, which is the installed app. Removing that deletes everything in it. */
     val data =
-        if (isWindows) own("LOCALAPPDATA", "AppData/Local") else own("XDG_DATA_HOME", ".local/share")
+        if (isWindows) own("LOCALAPPDATA", "AppData/Local", "OpenListen Data")
+        else own("XDG_DATA_HOME", ".local/share")
     val runtime = System.getenv("XDG_RUNTIME_DIR")?.let(::File)?.takeIf { it.isDirectory } ?: data
 
     /** The user's music folder can have another name, such as in another language. */
@@ -28,9 +31,11 @@ object Folders {
 
     fun settings(name: String) = File(config, "$name.properties")
 
-    private fun own(variable: String, fallback: String): File {
+    private fun own(
+        variable: String, fallback: String, name: String = if (isWindows) "OpenListen" else "openlisten",
+    ): File {
         val base = System.getenv(variable)?.let(::File)?.takeIf { it.isAbsolute }
-        return File(base ?: File(home, fallback), if (isWindows) "OpenListen" else "openlisten")
+        return File(base ?: File(home, fallback), name)
     }
 }
 

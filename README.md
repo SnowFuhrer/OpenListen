@@ -10,9 +10,6 @@ are. Listening to a stream while recording it downloads it twice.
 Recording a stream that is offline waits for it to start. The site is asked every 30 seconds, for
 up to 24 hours. The phone needs to stay on, or the computer awake with the app open.
 
-Some churches go live before Sunday school and turn it off until the service. So whenever a stream
-ends, that section is saved as its own file, and the recording waits up to 2 hours for another one.
-
 A section ends when:
 
 - the site has reported the stream offline for 140 seconds. This is checked every 30 seconds
@@ -36,8 +33,6 @@ file, and saves the ones you pick as separate files in `Music/OpenListen`. It ru
 computer, after a one-time 6 MB download. The parts are copied, not converted, so they sound the
 same as the original. Sections shorter than 10 seconds are left out.
 
-- MP3 works everywhere. On Android, M4A (AAC) does too. On Linux and Windows, other formats need FFmpeg.
-- On Android it needs a 64-bit ARM phone, like captions, and the app has to stay open.
 - Model: [CED-tiny](https://huggingface.co/mispeech/ced-tiny) (Apache-2.0), in the version
   converted for sherpa-onnx.
 

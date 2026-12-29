@@ -43,13 +43,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: ./gradlew.bat :core:test :desktop:test :desktop:packageMsi
+      - run: ./gradlew.bat --continue :core:test :desktop:test :desktop:packageMsi
+      - name: Show why the installer failed
+        if: failure()
+        run: Get-ChildItem desktop/build/compose/logs -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "== $_"; Get-Content $_ }
       - run: mv desktop/build/compose/binaries/main/msi/OpenListen-*.msi OpenListen-windows.msi
       - name: Install the app and check that it opens
         run: |
           $setup = Start-Process msiexec -ArgumentList '/i', "$PWD\OpenListen-windows.msi", '/qn' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
-          Start-Process "$env:LOCALAPPDATA\Programs\OpenListen\OpenListen.exe"
+          Start-Process "$env:LOCALAPPDATA\OpenListen\OpenListen.exe"
           Start-Sleep 20
           $app = Get-Process OpenListen -ErrorAction SilentlyContinue
           if (-not $app) { throw "The app closed by itself" }
