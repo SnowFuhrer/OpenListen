@@ -6,11 +6,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Records one stream over its own connection until it ends or [stop] is called.
+ * Records one stream over its own connection until it is over or [stop] is called.
  *
- * With [waitForStart], it first waits for the stream to go live. A stream that ends again
- * within minutes was probably a sound check, so then it waits for the real start and adds
- * that to the same file.
+ * Some churches go live before Sunday school, then turn it off until the service. Nothing
+ * says which section is the service, so each one is saved as its own file, and the recording
+ * then waits in case another starts. With [waitForStart], it also waits for the first one.
  *
  * [run] blocks, so give each recording its own thread. Everything else is safe to
  * call from any thread.
@@ -25,6 +25,8 @@ class LiveRecording(
     private val waitForStart: Boolean = false,
     /** Called on the recording's thread when waiting begins (true) or ends (false). */
     private val onWaiting: (Boolean) -> Unit = {},
+    /** Called on the recording's thread when a section is saved and the wait for another begins. */
+    private val onSection: (File, End) -> Unit = { _, _ -> },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     sleep: ((Long) -> Unit)? = null,
 ) {
@@ -32,22 +34,32 @@ class LiveRecording(
 
     sealed interface End {
         data object Stopped : End
+
+        /** For a whole recording, this means that no other section started in time. */
         data object StreamEnded : End
+
+        /** Only ends a section, never a whole recording. */
         data object NoAudio : End
         data object NeverStarted : End
         data object LowStorage : End
         data class Failed(val reason: String) : End
     }
 
-    /** [file] is null if no audio was received. */
-    data class Result(val end: End, val file: File?)
+    /** [files] has one file for each section, and is empty if no audio was received. */
+    data class Result(val end: End, val files: List<File>)
 
     @Volatile
     var state = if (waitForStart) State.WAITING else State.CONNECTING
         private set
 
+    /** The size of the section being recorded. */
     @Volatile
     var bytes = 0L
+        private set
+
+    /** How many sections have been saved so far. */
+    @Volatile
+    var sections = 0
         private set
 
     private val stopSignal = CountDownLatch(1)
@@ -55,8 +67,7 @@ class LiveRecording(
     private val sleep = sleep ?: { stopSignal.await(it, TimeUnit.MILLISECONDS) }
 
     // Only used on the recording's thread.
-    private var firstAudioAt: Long? = null
-    private var lastAudioAt = 0L
+    private val files = mutableListOf<File>()
 
     @Volatile
     private var connection: AudioConnection? = null
@@ -69,45 +80,47 @@ class LiveRecording(
 
     fun run(name: String): Result {
         val end = try {
-            when {
-                !hasSpace() -> End.LowStorage
-                waitForStart -> waitAndRecord(name)
-                else -> {
-                    recorder.start(name)
-                    record()
-                }
-            }
+            if (hasSpace()) recordSections(name) else End.LowStorage
         } catch (e: Exception) {
             // Whatever goes wrong here, keep the audio and leave other recordings alone.
             if (isStopped) End.Stopped else End.Failed(e.message ?: e.javaClass.simpleName)
         }
         state = State.FINISHED
-        return Result(end, recorder.stop())
+        recorder.stop()?.let { files += it }
+        return Result(end, files)
     }
 
-    private fun waitAndRecord(name: String): End {
-        val deadline = clock() + MAX_WAIT_MS
+    private fun recordSections(name: String): End {
+        var deadline = clock() + MAX_WAIT_MS
+        var isLive = !waitForStart
         while (true) {
-            state = State.WAITING
-            onWaiting(true)
-            waitUntilLive(deadline)?.let { return it }
-            if (!hasSpace()) return End.LowStorage
-            // Only now, so that the file is named after the time the stream started.
+            if (!isLive) {
+                state = State.WAITING
+                onWaiting(true)
+                waitUntilLive(deadline)?.let { return it }
+                if (!hasSpace()) return End.LowStorage
+                state = State.CONNECTING
+                onWaiting(false)
+            }
+            isLive = false
+            // Only now, so that the file is named after the time the section started.
             recorder.start(name)
-            state = State.CONNECTING
-            onWaiting(false)
-            firstAudioAt = null
             val end = record()
-            val heardMs = firstAudioAt?.let { lastAudioAt - it } ?: 0
-            val mayStartAgain = end == End.StreamEnded || end == End.NoAudio
-            if (!mayStartAgain || heardMs >= SOUND_CHECK_MS) return end
+            if (end != End.StreamEnded && end != End.NoAudio) return end
+            recorder.stop()?.let {
+                files += it
+                sections = files.size
+                bytes = 0
+                deadline = clock() + MAX_GAP_MS
+                onSection(it, end)
+            }
         }
     }
 
     /** Returns null once the stream is live. A failed check only means trying again. */
     private fun waitUntilLive(deadline: Long): End? {
         while (!isStopped) {
-            if (clock() >= deadline) return End.NeverStarted
+            if (clock() >= deadline) return if (files.isEmpty()) End.NeverStarted else End.StreamEnded
             if (source.status(alias) is StreamStatus.Online) {
                 findAddress()
                 return if (isStopped) End.Stopped else null
@@ -162,8 +175,6 @@ class LiveRecording(
             if (count == 0) continue
             recorder.write(buffer, 0, count)
             bytes += count
-            lastAudioAt = clock()
-            if (firstAudioAt == null) firstAudioAt = lastAudioAt
             state = State.RECORDING
             policy.onAudio()
 
@@ -180,6 +191,8 @@ class LiveRecording(
     private companion object {
         const val CHECK_EVERY_MS = 30_000L
         const val MAX_WAIT_MS = 24 * 60 * 60_000L
-        const val SOUND_CHECK_MS = 10 * 60_000L
+
+        /** Sunday school, with room to spare. */
+        const val MAX_GAP_MS = 2 * 60 * 60_000L
     }
 }

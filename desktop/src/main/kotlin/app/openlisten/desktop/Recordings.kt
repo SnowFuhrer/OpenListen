@@ -71,18 +71,34 @@ class Recordings(
         val live = LiveRecording(
             source, stream.alias, audioUrl, StreamRecorder(folder), hasSpace = { hasSpace(folder) },
             waitForStart = !stream.isLive, onWaiting = { setWaiting(stream.alias, it) },
+            onSection = { _, end -> scope.launch { announceSection(stream, folder, end) } },
         )
         _active.update { it + ActiveRecording(stream.alias, stream.name, live, !stream.isLive) }
         scope.launch {
             val result = withContext(threads) { live.run(stream.name) }
             _saved.update { it + 1 }
             val message = describe(stream.name, folder, result)
-            _messages.update { (it + message).takeLast(5) }
+            tell(message)
             if (result.end != End.Stopped) {
-                launch("notify-send", "--app-name=OpenListen", "--icon=openlisten", "Recording finished", message)
+                notify("Recording finished", message)
             }
             _active.update { list -> list.filter { it.live !== live } }
         }
+    }
+
+    /** The recording goes on, but what it has so far can be played already. */
+    private fun announceSection(stream: Stream, folder: File, end: End) {
+        _saved.update { it + 1 }
+        val reason = if (end == End.NoAudio) "No audio for 30 minutes." else "The stream ended."
+        val message = "${stream.name}: $reason Saved to $folder."
+        tell(message)
+        notify("Recording saved", message)
+    }
+
+    private fun tell(message: String) = _messages.update { (it + message).takeLast(5) }
+
+    private fun notify(title: String, message: String) {
+        launch("notify-send", "--app-name=OpenListen", "--icon=openlisten", title, message)
     }
 
     private fun setWaiting(alias: String, isWaiting: Boolean) = _active.update { list ->
@@ -133,13 +149,13 @@ class Recordings(
     private fun describe(name: String, folder: File, result: LiveRecording.Result): String {
         val reason = when (val end = result.end) {
             End.Stopped -> null
-            End.StreamEnded -> "The stream ended."
+            End.StreamEnded -> "The stream didn't start again within 2 hours, so recording stopped."
             End.NoAudio -> "No audio for 30 minutes, so recording stopped."
             End.NeverStarted -> "The stream didn't start within 24 hours, so recording stopped."
             End.LowStorage -> "Storage is almost full, so recording stopped."
             is End.Failed -> "Recording stopped: ${end.reason}."
         }
-        val outcome = if (result.file == null) "Nothing was recorded." else "Saved to $folder."
+        val outcome = if (result.files.isEmpty()) "Nothing was recorded." else "Saved to $folder."
         return "$name: " + listOfNotNull(reason, outcome).joinToString(" ")
     }
 

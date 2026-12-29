@@ -8,16 +8,19 @@ so it doesn't depend on what is playing. `LiveRecording` saves the MP3 stream's 
 are. Listening to a stream while recording it downloads it twice.
 
 Recording a stream that is offline waits for it to start. The site is asked every 30 seconds, for
-up to 24 hours. If the stream ends again within 10 minutes, that was probably a sound check, so the
-recording goes back to waiting and adds the service to the same file. The phone needs to stay on, or
-the computer awake with the app open.
+up to 24 hours. The phone needs to stay on, or the computer awake with the app open.
 
-A recording stops and saves itself when:
+Some churches go live before Sunday school and turn it off until the service. So whenever a stream
+ends, that section is saved as its own file, and the recording waits up to 2 hours for another one.
+
+A section ends when:
 
 - the site has reported the stream offline for 140 seconds. This is checked every 30 seconds
   even while audio arrives, because the server can send silence for an offline stream.
 - no audio has arrived for 30 minutes.
-- free storage falls below about 500 MB, plus room to copy the largest recording.
+
+The whole recording stops early if free storage falls below about 500 MB, plus room to
+copy the largest recording.
 
 `./gradlew :desktop:deb` builds it into `desktop/build`. The MP3 decoder is
 [JLayer](http://www.javazoom.net/javalayer/javalayer.html) (LGPL).

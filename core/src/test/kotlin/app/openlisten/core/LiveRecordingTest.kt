@@ -19,6 +19,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LiveRecordingTest {
+    private companion object {
+        const val TWO_HOURS = 2 * 60 * 60_000L
+    }
+
     private val root: File = Files.createTempDirectory("live").toFile()
 
     /** A pretend site. Each connection to an address is served by the next entry in [audio]. */
@@ -93,14 +97,14 @@ class LiveRecordingTest {
         connections.getValue("b").queue.put(7)
         waitUntil { a.bytes == 1L && b.bytes == 1L }
         a.stop()
-        val fileA = assertNotNull(resultA.await().file)
+        val fileA = resultA.await().files.single()
         assertEquals(LiveRecording.End.Stopped, resultA.await().end)
 
         connections.getValue("b").queue.put(8)
         waitUntil { b.bytes == 2L }
         assertEquals(LiveRecording.State.RECORDING, b.state)
         b.stop()
-        val fileB = assertNotNull(resultB.await().file)
+        val fileB = resultB.await().files.single()
 
         assertContentEquals(byteArrayOf(1), fileA.readBytes())
         assertContentEquals(byteArrayOf(7, 8), fileB.readBytes())
@@ -120,9 +124,9 @@ class LiveRecordingTest {
         ).run("name")
 
         assertEquals(LiveRecording.End.StreamEnded, result.end)
-        assertContentEquals(byteArrayOf(1, 2, 3), result.file!!.readBytes())
+        assertContentEquals(byteArrayOf(1, 2, 3), result.files.single().readBytes())
         assertEquals(1, File(root, "a").listFiles()!!.size)
-        assertTrue(now in 140_000..180_000, "ended after $now ms")
+        assertTrue(now - TWO_HOURS in 140_000..210_000, "ended after $now ms")
     }
 
     @Test
@@ -139,22 +143,24 @@ class LiveRecordingTest {
         source.status = {
             if (now < 600_000) StreamStatus.Online else StreamStatus.Offline("off")
         }
-        val result = LiveRecording(source, "a", "a", recorder("a"), clock = { now }).run("name")
+        val result = LiveRecording(
+            source, "a", "a", recorder("a"), clock = { now }, sleep = { now += it },
+        ).run("name")
         assertEquals(LiveRecording.End.StreamEnded, result.end)
-        assertTrue(now in 740_000..780_000, "ended at $now ms")
+        assertTrue(now - TWO_HOURS in 740_000..810_000, "ended at $now ms")
     }
 
     @Test
-    fun givesUpAfterHalfAnHourWithoutAudioAndTriesTheNewAddress() {
+    fun givesUpAfterADayWithoutAudioAndTriesTheNewAddress() {
         var now = 0L
         val source = FakeSource { lost() }
         val result = LiveRecording(
             source, "a", "a", recorder("a"), clock = { now }, sleep = { now += it },
         ).run("name")
-        assertEquals(LiveRecording.End.NoAudio, result.end)
-        assertNull(result.file)
+        assertEquals(LiveRecording.End.NeverStarted, result.end)
+        assertEquals(emptyList(), result.files)
         assertEquals(0, File(root, "a").listFiles()!!.size)
-        assertTrue(now in 1_800_000..1_830_000, "gave up after $now ms")
+        assertTrue(now - 24 * 60 * 60_000L in 0..1_830_000, "gave up after $now ms")
         assertEquals("a-new-address", source.opened.last())
     }
 
@@ -195,33 +201,57 @@ class LiveRecordingTest {
         ).run("name")
 
         assertEquals(LiveRecording.End.StreamEnded, result.end)
-        assertEquals("name_19700101_030000.mp3", result.file!!.name)
+        assertEquals("name_19700101_030000.mp3", result.files.single().name)
         assertEquals("a-new-address", source.opened.first())
-        assertEquals(listOf(true, false), changes)
+        assertEquals(listOf(true, false, true), changes)
     }
 
-    @Test
-    fun keepsWaitingAfterASoundCheck() {
-        var now = 0L
-        val minute = 60_000L
-        fun isLive() = now in 10 * minute until 12 * minute || now in 60 * minute until 90 * minute
+    /** Live during [times], in minutes, and connected only then. */
+    private fun schedule(now: () -> Long, tick: (Long) -> Unit, vararg times: IntRange): FakeSource {
+        fun isLive() = times.any { now() / 60_000 in it }
         val source = FakeSource {
             if (!isLive()) lost()
             object : AudioConnection {
                 override fun read(buffer: ByteArray): Int {
-                    now += 1_000
+                    tick(1_000)
                     return if (isLive()) 1 else -1
                 }
                 override fun close() = Unit
             }
         }
         source.status = { if (isLive()) StreamStatus.Online else StreamStatus.Offline("off") }
-        val result = waiting(source, { now }, { now += it }).run("name")
+        return source
+    }
 
-        assertEquals(LiveRecording.End.StreamEnded, result.end)
-        assertTrue(now in 92 * minute..94 * minute, "ended at $now ms")
-        assertTrue(result.file!!.length() > 31 * 60)
-        assertEquals(1, File(root, "a").listFiles()!!.size)
+    @Test
+    fun savesEachSectionAndWaitsForTheNext() {
+        for (startsLive in listOf(false, true)) {
+            var now = if (startsLive) 10 * 60_000L else 0
+            // A long first section, then a gap for Sunday school, then the service.
+            val source = schedule({ now }, { now += it }, 10..29, 90..179)
+            val folder = File(root, "$startsLive")
+            val saved = mutableListOf<File>()
+            val result = LiveRecording(
+                source, "a", "a", StreamRecorder(folder, { Instant.ofEpochMilli(now) }),
+                waitForStart = !startsLive,
+                onSection = { file, end ->
+                    assertEquals(LiveRecording.End.StreamEnded, end)
+                    assertTrue(file.exists())
+                    saved += file
+                },
+                clock = { now }, sleep = { now += it },
+            ).run("name")
+
+            assertEquals(LiveRecording.End.StreamEnded, result.end)
+            assertEquals(saved, result.files)
+            assertEquals(
+                listOf("name_19700101_0010", "name_19700101_0130"),
+                result.files.map { it.name.dropLast("00.mp3".length) },
+            )
+            assertEquals(listOf(20L, 90L), result.files.map { (it.length() + 30) / 60 })
+            assertEquals(2, folder.listFiles()!!.size)
+            assertTrue(now / 60_000 in 302..305, "ended at $now ms")
+        }
     }
 
     @Test
@@ -230,14 +260,14 @@ class LiveRecordingTest {
         val source = FakeSource { lost() }
         source.status = { StreamStatus.Offline("off") }
         val late = waiting(source, { now }, { now += it }).run("name")
-        assertEquals(LiveRecording.Result(LiveRecording.End.NeverStarted, null), late)
+        assertEquals(LiveRecording.Result(LiveRecording.End.NeverStarted, emptyList()), late)
         assertEquals(24 * 60 * 60_000L, now)
 
         val recording = LiveRecording(source, "a", "a", recorder("a"), waitForStart = true)
         assertEquals(LiveRecording.State.WAITING, recording.state)
         val result = recording.runInBackground()
         recording.stop()
-        assertEquals(LiveRecording.Result(LiveRecording.End.Stopped, null), result.await())
+        assertEquals(LiveRecording.Result(LiveRecording.End.Stopped, emptyList()), result.await())
         assertEquals(0, source.opened.size)
     }
 
@@ -249,7 +279,7 @@ class LiveRecordingTest {
             source, "a", "a", recorder("a"), hasSpace = { now < 40_000 }, clock = { now },
         ).run("name")
         assertEquals(LiveRecording.End.LowStorage, result.end)
-        assertContentEquals(byteArrayOf(1, 2), result.file!!.readBytes())
+        assertContentEquals(byteArrayOf(1, 2), result.files.single().readBytes())
     }
 
     @Test

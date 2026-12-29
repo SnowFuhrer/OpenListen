@@ -174,7 +174,9 @@ private fun ActiveRecordings(recordings: List<ActiveRecording>, onStop: (ActiveR
     recordings.forEach { recording ->
         val state = recording.live.state
         val label = when (state) {
-            LiveRecording.State.WAITING -> "Waiting for the stream to start"
+            LiveRecording.State.WAITING ->
+                if (recording.live.sections == 0) "Waiting for the stream to start"
+                else "Saved. Waiting in case it starts again"
             LiveRecording.State.CONNECTING -> "Connecting…"
             LiveRecording.State.RECORDING -> "Recording"
             LiveRecording.State.RECONNECTING -> "Reconnecting…"
@@ -185,7 +187,9 @@ private fun ActiveRecordings(recordings: List<ActiveRecording>, onStop: (ActiveR
             Column(Modifier.weight(1f)) {
                 Text(recording.name)
                 Text(
-                    "$label · $time · ${formatSize(recording.live.bytes)}",
+                    listOfNotNull(
+                        label, time, recording.live.bytes.takeIf { it > 0 }?.let(::formatSize),
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

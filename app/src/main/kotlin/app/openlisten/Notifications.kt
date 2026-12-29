@@ -41,12 +41,12 @@ object Notifications {
 
     private fun streams(count: Int) = if (count == 1) "1 stream" else "$count streams"
 
-    /** Says why a recording ended by itself, since the app may not be on screen. */
+    /** Says what happened to a recording by itself, since the app may not be on screen. */
     @SuppressLint("MissingPermission") // areAllowed checks it
-    fun finished(context: Context, alias: String, message: String) {
+    fun finished(context: Context, alias: String, title: String, message: String) {
         if (!areAllowed(context)) return
         val notification = builder(context)
-            .setContentTitle("Recording finished")
+            .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setAutoCancel(true)

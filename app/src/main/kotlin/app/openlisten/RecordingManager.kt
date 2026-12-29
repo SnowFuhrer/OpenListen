@@ -74,7 +74,9 @@ class RecordingManager(
         val live = LiveRecording(
             source, stream.alias, audioUrl, StreamRecorder(folder),
             hasSpace = ::hasSpace, waitForStart = !stream.isLive,
-            onWaiting = { setWaiting(stream.alias, it) }, clock = SystemClock::elapsedRealtime,
+            onWaiting = { setWaiting(stream.alias, it) },
+            onSection = { file, end -> scope.launch { announceSection(stream, folder.name, file, end) } },
+            clock = SystemClock::elapsedRealtime,
         )
         _active.update { it + ActiveRecording(stream.alias, stream.name, live, !stream.isLive) }
         scope.launch {
@@ -82,9 +84,18 @@ class RecordingManager(
             export()
             val message = describe(stream.name, folder.name, result)
             tell(message)
-            if (result.end != End.Stopped) Notifications.finished(context, stream.alias, message)
+            if (result.end != End.Stopped) Notifications.finished(context, stream.alias, "Recording finished", message)
             _active.update { list -> list.filter { it.live !== live } }
         }
+    }
+
+    /** The recording goes on, but what it has so far can be played already. */
+    private suspend fun announceSection(stream: Stream, folder: String, file: File, end: End) {
+        export()
+        val reason = if (end == End.NoAudio) "No audio for 30 minutes." else "The stream ended."
+        val message = "${stream.name}: $reason ${outcome(folder, listOf(file))}"
+        tell(message)
+        Notifications.finished(context, stream.alias, "Recording saved", message)
     }
 
     private fun setWaiting(alias: String, isWaiting: Boolean) = _active.update { list ->
@@ -111,20 +122,21 @@ class RecordingManager(
     private fun describe(name: String, folder: String, result: LiveRecording.Result): String {
         val reason = when (val end = result.end) {
             End.Stopped -> null
-            End.StreamEnded -> "The stream ended."
+            End.StreamEnded -> "The stream didn't start again within 2 hours, so recording stopped."
             End.NoAudio -> "No audio for 30 minutes, so recording stopped."
             End.NeverStarted -> "The stream didn't start within 24 hours, so recording stopped."
             End.LowStorage -> "Storage is almost full, so recording stopped."
             is End.Failed -> "Recording stopped: ${end.reason}."
         }
-        val file = result.file
-        val outcome = when {
-            file == null -> "Nothing was recorded."
-            // Exporting deletes the private copy, so it only still exists if that failed.
-            file.exists() -> "Couldn't move it to Music yet. The app will try again next time it opens."
-            else -> "Saved to ${RecordingLibrary.ROOT}/$folder."
-        }
-        return "$name: " + listOfNotNull(reason, outcome).joinToString(" ")
+        return "$name: " + listOfNotNull(reason, outcome(folder, result.files)).joinToString(" ")
+    }
+
+    private fun outcome(folder: String, files: List<File>): String = when {
+        files.isEmpty() -> "Nothing was recorded."
+        // Exporting deletes the private copy, so it only still exists if that failed.
+        files.any { it.exists() } ->
+            "Couldn't move it to Music yet. The app will try again next time it opens."
+        else -> "Saved to ${RecordingLibrary.ROOT}/$folder."
     }
 
     /** Leaves room for the second copy that exists while a file is being exported. */
