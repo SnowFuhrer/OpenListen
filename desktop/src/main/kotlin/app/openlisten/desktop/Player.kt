@@ -46,16 +46,16 @@ class Player(private val source: StreamSource, private val captions: Captions) {
     fun playLive(alias: String, name: String, url: String) =
         play(PlayerUi(alias, name, "", false), Media.Live(url))
 
-    fun playSaved(file: File, name: String, durationMs: Long) = play(
-        PlayerUi(file.path, name, "", false, durationMs = durationMs), Media.Saved(file, durationMs),
+    fun playSaved(file: File, name: String, durationMs: Long, startMs: Long = 0) = play(
+        PlayerUi(file.path, name, "", false, durationMs = durationMs), Media.Saved(file, durationMs), startMs,
     )
 
-    private fun play(ui: PlayerUi, media: Media) {
+    private fun play(ui: PlayerUi, media: Media, startMs: Long = 0) {
         halt()
         captions.clear()
         _ui.value = ui
         this.media = media
-        resume(0)
+        resume(startMs)
     }
 
     fun togglePlay() {

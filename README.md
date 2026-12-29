@@ -1,6 +1,6 @@
 # OpenListen
 
-An open source Android and Linux player for ListenToChurch live audio that can also record.
+An open source Android, Linux and Windows player for ListenToChurch live audio that can also record.
 Unofficial: not affiliated with ListenToChurch or Aleph-Com.
 
 One stream plays at a time, and any number can record. Each recording has its own connection,
@@ -22,9 +22,24 @@ A section ends when:
 The whole recording stops early if free storage falls below about 500 MB, plus room to
 copy the largest recording.
 
-`./gradlew :desktop:deb` builds it into `desktop/build`. The MP3 decoder is
+`./gradlew :desktop:deb` builds the Linux package into `desktop/build`. On Windows,
+`gradlew :desktop:packageMsi` builds the installer into `desktop/build/compose/binaries/main/msi`.
+It is for 64-bit Windows 10 or newer and needs no administrator. It isn't signed, so Windows warns
+about an unknown publisher. The MP3 decoder is
 [JLayer](http://www.javazoom.net/javalayer/javalayer.html) (LGPL).
 
+
+## Tools
+
+"Split singing and talking" finds the songs and the talking in a recording, or in any other audio
+file, and saves the ones you pick as separate files in `Music/OpenListen`. It runs on the phone or
+computer, after a one-time 6 MB download. The parts are copied, not converted, so they sound the
+same as the original. Sections shorter than 10 seconds are left out.
+
+- MP3 works everywhere. On Android, M4A (AAC) does too. On Linux and Windows, other formats need FFmpeg.
+- On Android it needs a 64-bit ARM phone, like captions, and the app has to stay open.
+- Model: [CED-tiny](https://huggingface.co/mispeech/ced-tiny) (Apache-2.0), in the version
+  converted for sherpa-onnx.
 
 ## Captions
 

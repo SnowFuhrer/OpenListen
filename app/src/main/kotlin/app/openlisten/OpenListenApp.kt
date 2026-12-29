@@ -13,6 +13,8 @@ class OpenListenApp : Application() {
         private set
     lateinit var captions: Captions
         private set
+    lateinit var split: SplitTool
+        private set
     lateinit var updates: Updates
         private set
 
@@ -21,6 +23,7 @@ class OpenListenApp : Application() {
         library = RecordingLibrary(contentResolver)
         recording = RecordingManager(this, source, library)
         captions = Captions(this)
+        split = SplitTool(this, library)
         updates = Updates(this)
     }
 }

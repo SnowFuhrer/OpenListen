@@ -1,28 +1,36 @@
 package app.openlisten.desktop
 
+import java.awt.Desktop
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Properties
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 
-/** Where things are kept, following the XDG folder rules. */
+/** Where things are kept, following the rules of Windows or the XDG ones of Linux. */
 object Folders {
     private val home = File(System.getProperty("user.home"))
-    private val config = xdg("XDG_CONFIG_HOME", ".config")
-    val data = xdg("XDG_DATA_HOME", ".local/share")
+    private val config =
+        if (isWindows) own("APPDATA", "AppData/Roaming") else own("XDG_CONFIG_HOME", ".config")
+    val data =
+        if (isWindows) own("LOCALAPPDATA", "AppData/Local") else own("XDG_DATA_HOME", ".local/share")
     val runtime = System.getenv("XDG_RUNTIME_DIR")?.let(::File)?.takeIf { it.isDirectory } ?: data
 
     /** The user's music folder can have another name, such as in another language. */
     val recordings by lazy {
-        val music = output("xdg-user-dir", "MUSIC")?.let(::File)?.takeIf { it.isAbsolute && it != home }
+        val music = (if (isWindows) Windows.musicFolder() else output("xdg-user-dir", "MUSIC")?.let(::File))
+            ?.takeIf { it.isAbsolute && it != home }
         File(music ?: File(home, "Music"), "OpenListen")
     }
 
     fun settings(name: String) = File(config, "$name.properties")
 
-    private fun xdg(variable: String, fallback: String): File {
+    private fun own(variable: String, fallback: String): File {
         val base = System.getenv(variable)?.let(::File)?.takeIf { it.isAbsolute }
-        return File(base ?: File(home, fallback), "openlisten")
+        return File(base ?: File(home, fallback), if (isWindows) "OpenListen" else "openlisten")
     }
 }
 
@@ -51,7 +59,8 @@ class Settings(private val file: File) {
             // Written beside it first, so that a crash can't leave half a file.
             val new = File(file.path + ".new")
             new.writer().use { values.store(it, null) }
-            new.renameTo(file)
+            // On Windows, File.renameTo doesn't replace a file.
+            Files.move(new.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } catch (_: IOException) {
             // It still applies until the app closes.
         }
@@ -71,7 +80,27 @@ fun launch(vararg command: String): Process? = try {
 
 /** Opens a web page or folder in the user's own app for it. */
 fun openExternally(target: String) {
-    launch("xdg-open", target)
+    if (!isWindows) {
+        launch("xdg-open", target)
+        return
+    }
+    try {
+        val desktop = Desktop.getDesktop()
+        if (target.startsWith("https://")) desktop.browse(URI(target)) else desktop.open(File(target))
+    } catch (_: IOException) {
+        // Nothing is set up to open it.
+    } catch (_: IllegalArgumentException) {
+        // The folder is gone.
+    }
+}
+
+/** Windows keeps a file that is still being closed, such as by the player, so this tries for a while. */
+suspend fun deleteFile(file: File): Boolean {
+    repeat(20) {
+        if (file.delete() || !file.exists()) return true
+        delay(100)
+    }
+    return false
 }
 
 private fun output(vararg command: String): String? = try {

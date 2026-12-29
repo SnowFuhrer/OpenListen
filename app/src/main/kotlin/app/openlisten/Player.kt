@@ -63,7 +63,7 @@ class PlayerConnection {
     var ui by mutableStateOf<PlayerUi?>(null)
     var failed by mutableStateOf(false)
 
-    fun play(id: String, name: String, uri: Uri) {
+    fun play(id: String, name: String, uri: Uri, startMs: Long = 0) {
         val player = controller ?: return
         player.setMediaItem(
             MediaItem.Builder()
@@ -71,6 +71,7 @@ class PlayerConnection {
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(name).build())
                 .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
                 .build(),
+            startMs,
         )
         player.prepare()
         player.play()

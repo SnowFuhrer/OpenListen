@@ -2,6 +2,7 @@ package app.openlisten.desktop
 
 import app.openlisten.core.LiveRecording
 import app.openlisten.core.LiveRecording.End
+import app.openlisten.core.SplitNames
 import app.openlisten.core.Stream
 import app.openlisten.core.StreamRecorder
 import app.openlisten.core.StreamSource
@@ -98,7 +99,8 @@ class Recordings(
     private fun tell(message: String) = _messages.update { (it + message).takeLast(5) }
 
     private fun notify(title: String, message: String) {
-        launch("notify-send", "--app-name=OpenListen", "--icon=openlisten", title, message)
+        if (isWindows) Windows.notify(title, message)
+        else launch("notify-send", "--app-name=OpenListen", "--icon=openlisten", title, message)
     }
 
     private fun setWaiting(alias: String, isWaiting: Boolean) = _active.update { list ->
@@ -134,7 +136,10 @@ class Recordings(
                     startedAt = parsed?.second ?: Instant.ofEpochMilli(file.lastModified()),
                     durationMs = Mp3Reader.durationMs(file),
                 )
-            }.sortedByDescending { it.startedAt },
+            }.let { found ->
+                if (SplitNames.isSplitFolder(folder.name)) found.sortedBy { it.name }
+                else found.sortedByDescending { it.startedAt }
+            },
         )
     }.filter { it.recordings.isNotEmpty() }.sortedByDescending { it.recordings.first().startedAt }
 

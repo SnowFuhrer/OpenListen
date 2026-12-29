@@ -48,8 +48,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 fun main() {
-    loadCppRuntime()
+    if (!isWindows) loadCppRuntime()
     val showRequests = Channel<Unit>(Channel.CONFLATED)
+    if (isWindows) Windows.onClick = { showRequests.trySend(Unit) }
     if (!SingleInstance.claim(File(Folders.runtime, "openlisten.sock")) { showRequests.trySend(Unit) }) {
         exitProcess(0)
     }
@@ -79,7 +80,10 @@ fun main() {
                 window.minimumSize = Dimension(420, 480)
                 for (request in showRequests) {
                     state.isMinimized = false
+                    // Windows only lets the app that is in use bring its windows forward.
+                    if (isWindows) window.isAlwaysOnTop = true
                     window.toFront()
+                    if (isWindows) window.isAlwaysOnTop = false
                 }
             }
             MaterialTheme(darkColorScheme()) {
@@ -150,7 +154,7 @@ private fun MainScreen(app: App) {
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PrimaryTabRow(tab, Modifier.weight(1f)) {
-                    listOf("Listen", "Recordings").forEachIndexed { index, title ->
+                    listOf("Listen", "Recordings", "Tools").forEachIndexed { index, title ->
                         Tab(tab == index, { tab = index }, text = { Text(title) })
                     }
                 }
@@ -164,7 +168,8 @@ private fun MainScreen(app: App) {
                 when {
                     showSettings -> SettingsScreen(app)
                     tab == 0 -> ListenScreen(app)
-                    else -> RecordingsScreen(app)
+                    tab == 1 -> RecordingsScreen(app)
+                    else -> ToolsScreen(app)
                 }
             }
         }

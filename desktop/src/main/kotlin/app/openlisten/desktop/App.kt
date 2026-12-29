@@ -25,12 +25,15 @@ class App(scope: CoroutineScope) {
     val captions = Captions(scope)
     val player = Player(source, captions)
     val recordings = Recordings(source, scope)
+    val split = SplitTool(scope)
     val streams = Streams(this, scope)
     val updates = Updates(scope)
 
     init {
         val awake = AwakeLock()
-        combine(player.ui, recordings.active) { ui, active -> ui?.isOn == true || active.isNotEmpty() }
+        combine(player.ui, recordings.active, split.state) { ui, active, split ->
+            ui?.isOn == true || active.isNotEmpty() || split is SplitState.Working
+        }
             .distinctUntilChanged()
             .onEach { awake.set(it) }
             .launchIn(scope)
@@ -107,10 +110,10 @@ class Streams(private val app: App, private val scope: CoroutineScope) {
     }
 }
 
-/** Finds newer releases. The user's browser and package installer do the rest. */
+/** Finds newer releases. The user's browser and installer do the rest. */
 class Updates(private val scope: CoroutineScope) {
     private val settings = Settings(Folders.settings("updates"))
-    private val check = UpdateCheck("_amd64.deb")
+    private val check = UpdateCheck(if (isWindows) ".msi" else "_amd64.deb")
 
     val currentVersion: String = System.getProperty("openlisten.version", "0")
 

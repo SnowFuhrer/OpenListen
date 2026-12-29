@@ -19,7 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: ./gradlew :core:test :app:assembleDebug :desktop:deb
+      - run: ./gradlew :core:test :desktop:test :app:assembleDebug :desktop:deb
       - run: mv app/build/outputs/apk/debug/app-debug.apk OpenListen-debug.apk
       - uses: actions/upload-artifact@v7
         with:
@@ -32,9 +32,38 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  # The Windows installer can only be built on Windows.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: ./gradlew.bat :core:test :desktop:test :desktop:packageMsi
+      - run: mv desktop/build/compose/binaries/main/msi/OpenListen-*.msi OpenListen-windows.msi
+      - name: Install the app and check that it opens
+        run: |
+          $setup = Start-Process msiexec -ArgumentList '/i', "$PWD\OpenListen-windows.msi", '/qn' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed with code $($setup.ExitCode)" }
+          Start-Process "$env:LOCALAPPDATA\Programs\OpenListen\OpenListen.exe"
+          Start-Sleep 20
+          $app = Get-Process OpenListen -ErrorAction SilentlyContinue
+          if (-not $app) { throw "The app closed by itself" }
+          $app | Format-Table Id, MainWindowTitle
+          $app | Stop-Process
+      - uses: actions/upload-artifact@v7
+        with:
+          path: OpenListen-windows.msi
+          archive: false
+          if-no-files-found: error
+
   # Publishes versionName from app/build.gradle.kts, unless it has a release already.
   release:
-    needs: build
+    needs: [build, windows]
     if: >-
       github.event_name != 'pull_request' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -118,13 +147,20 @@ jobs:
         if: steps.check.outputs.version
         run: ./gradlew --no-daemon :desktop:deb
 
+      - name: Get the Windows installer
+        if: steps.check.outputs.version
+        uses: actions/download-artifact@v8
+        with:
+          name: OpenListen-windows.msi
+
       - name: Publish the release
         if: steps.check.outputs.version
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
-          gh release create "v$VERSION" "OpenListen-$VERSION.apk" \
+          mv OpenListen-windows.msi "OpenListen-$VERSION.msi"
+          gh release create "v$VERSION" "OpenListen-$VERSION.apk" "OpenListen-$VERSION.msi" \
             "desktop/build/openlisten_${VERSION}_amd64.deb" \
             --target "$GITHUB_SHA" --title "OpenListen $VERSION" --generate-notes |
             tee -a "$GITHUB_STEP_SUMMARY"

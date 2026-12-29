@@ -6,6 +6,7 @@ class AwakeLock {
 
     @Synchronized
     fun set(on: Boolean) {
+        if (isWindows) return Windows.keepAwake(on)
         if (on && process?.isAlive != true) {
             // cat ends when this app does, even in a crash, and the lock goes with it.
             process = launch(

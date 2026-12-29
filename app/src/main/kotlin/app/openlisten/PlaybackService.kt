@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
-import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -89,7 +88,7 @@ class PlaybackService : MediaSessionService() {
 
     private val sessionCallback = object : MediaSession.Callback {
         // Other apps can connect to this service, so only accept the site's own audio,
-        // and saved recordings from this app itself.
+        // and files on the phone from this app itself.
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -154,5 +153,5 @@ class PlaybackService : MediaSessionService() {
     }
 
     private val Uri.isLocal
-        get() = scheme == ContentResolver.SCHEME_CONTENT && authority == MediaStore.AUTHORITY
+        get() = scheme == ContentResolver.SCHEME_CONTENT
 }

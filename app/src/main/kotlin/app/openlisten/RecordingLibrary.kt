@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore
+import app.openlisten.core.SplitNames
 import app.openlisten.core.StreamRecorder
 import java.io.File
 import java.io.IOException
@@ -13,6 +14,7 @@ import java.time.Instant
 data class SavedRecording(
     val uri: Uri,
     val name: String,
+    val fileName: String,
     val startedAt: Instant,
     val durationMs: Long,
     val sizeBytes: Long,
@@ -49,6 +51,7 @@ class RecordingLibrary(private val resolver: ContentResolver) {
                 found += row.getString(2).removePrefix("$ROOT/").trimEnd('/') to SavedRecording(
                     uri = ContentUris.withAppendedId(collection, row.getLong(0)),
                     name = parsed?.first ?: fileName,
+                    fileName = fileName,
                     startedAt = parsed?.second ?: Instant.ofEpochSecond(row.getLong(3)),
                     durationMs = row.getLong(4),
                     sizeBytes = row.getLong(5),
@@ -57,7 +60,10 @@ class RecordingLibrary(private val resolver: ContentResolver) {
         }
         return found.sortedByDescending { it.second.startedAt }
             .groupBy({ it.first }, { it.second })
-            .map { (folder, recordings) -> RecordingFolder(folder.ifEmpty { null }, recordings) }
+            .map { (folder, recordings) ->
+                val sorted = if (SplitNames.isSplitFolder(folder)) recordings.sortedBy { it.name } else recordings
+                RecordingFolder(folder.ifEmpty { null }, sorted)
+            }
             .sortedBy { it.alias == null }
     }
 
@@ -67,10 +73,10 @@ class RecordingLibrary(private val resolver: ContentResolver) {
 
     /** Copies [file] into the shared folder [folder], or the top one if null. */
     @Throws(IOException::class)
-    fun add(file: File, folder: String?) {
+    fun add(file: File, folder: String?, mimeType: String = "audio/mpeg") {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, listOfNotNull(ROOT, folder).joinToString("/"))
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }

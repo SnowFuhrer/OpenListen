@@ -63,7 +63,7 @@ private fun MainScreen(app: OpenListenApp) {
     val scope = rememberCoroutineScope()
     val player = rememberPlayerConnection()
     val streams = remember { StreamActions(app, player, scope, Favourites(context)) }
-    val pager = rememberPagerState { 2 }
+    val pager = rememberPagerState { 3 }
     val screens = rememberSaveableStateHolder()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     BackHandler(showSettings) { showSettings = false }
@@ -79,7 +79,7 @@ private fun MainScreen(app: OpenListenApp) {
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PrimaryTabRow(pager.currentPage, Modifier.weight(1f)) {
-                    listOf("Listen", "Recordings").forEachIndexed { page, title ->
+                    listOf("Listen", "Recordings", "Tools").forEachIndexed { page, title ->
                         Tab(
                             selected = pager.currentPage == page,
                             onClick = { scope.launch { pager.animateScrollToPage(page) } },
@@ -94,9 +94,13 @@ private fun MainScreen(app: OpenListenApp) {
             Box(Modifier.weight(1f)) {
                 // Keeps what was typed while the settings are open.
                 screens.SaveableStateProvider("tabs") {
-                    // Both pages stay loaded, so switching doesn't lose a search.
-                    HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
-                        if (page == 0) ListenScreen(app, streams) else RecordingsScreen(app, player)
+                    // All pages stay loaded, so switching doesn't lose a search.
+                    HorizontalPager(pager, beyondViewportPageCount = 2) { page ->
+                        when (page) {
+                            0 -> ListenScreen(app, streams)
+                            1 -> RecordingsScreen(app, player)
+                            else -> ToolsScreen(app, player, isVisible = pager.currentPage == page)
+                        }
                     }
                 }
             }

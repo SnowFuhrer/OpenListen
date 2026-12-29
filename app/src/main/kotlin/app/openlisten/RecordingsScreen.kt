@@ -40,6 +40,7 @@ fun RecordingsScreen(app: OpenListenApp, player: PlayerConnection) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val exports by app.recording.exports.collectAsState()
+    val saves by app.split.saves.collectAsState()
     var refresh by remember { mutableIntStateOf(0) }
     var folders by remember { mutableStateOf<List<RecordingFolder>?>(null) }
     var toDelete by remember { mutableStateOf<SavedRecording?>(null) }
@@ -50,7 +51,7 @@ fun RecordingsScreen(app: OpenListenApp, player: PlayerConnection) {
         refresh++
         onPauseOrDispose {}
     }
-    LaunchedEffect(exports, refresh) {
+    LaunchedEffect(exports, saves, refresh) {
         folders = withContext(Dispatchers.IO) { app.library.load() }
     }
 
@@ -143,7 +144,7 @@ private fun RecordingRow(
     }
 }
 
-private fun SavedRecording.date(): String =
+fun SavedRecording.date(): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault())
         .format(startedAt)

@@ -9,6 +9,7 @@ serialization = "1.9.0"
 sherpaOnnx = "1.13.8"
 composeDesktop = "1.9.3"
 jlayer = "1.0.1"
+jna = "5.18.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -21,8 +22,10 @@ serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-jso
 sherpa-onnx = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-static-link-onnxruntime", version.ref = "sherpaOnnx" }
 sherpa-onnx-jvm = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-jvm", version.ref = "sherpaOnnx" }
 sherpa-onnx-linux = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-linux-x64", version.ref = "sherpaOnnx" }
+sherpa-onnx-windows = { module = "com.k2fsa.sherpa.onnx:sherpa-onnx-native-lib-win-x64", version.ref = "sherpaOnnx" }
 coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 jlayer = { module = "javazoom:jlayer", version.ref = "jlayer" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

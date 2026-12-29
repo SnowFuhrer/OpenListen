@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun ScrollingPage(content: @Composable ColumnScope.() -> Unit) {
+fun ScrollingPage(content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -219,13 +219,14 @@ private fun Description(text: String) {
 fun RecordingsScreen(app: App) {
     val scope = rememberCoroutineScope()
     val saved by app.recordings.saved.collectAsState()
+    val saves by app.split.saves.collectAsState()
     val player by app.player.ui.collectAsState()
     var refresh by remember { mutableIntStateOf(0) }
     var folders by remember { mutableStateOf<List<RecordingFolder>?>(null) }
     var toDelete by remember { mutableStateOf<SavedRecording?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(saved, refresh) {
+    LaunchedEffect(saved, saves, refresh) {
         folders = withContext(Dispatchers.IO) { app.recordings.load() }
     }
 
@@ -278,7 +279,7 @@ fun RecordingsScreen(app: App) {
                     toDelete = null
                     if (player?.id == recording.file.path) app.player.close()
                     scope.launch {
-                        val deleted = withContext(Dispatchers.IO) { recording.file.delete() }
+                        val deleted = withContext(Dispatchers.IO) { deleteFile(recording.file) }
                         notice = if (deleted) null else "Couldn't delete ${recording.file}"
                         refresh++
                     }
@@ -289,7 +290,7 @@ fun RecordingsScreen(app: App) {
     }
 }
 
-private fun SavedRecording.date(): String =
+fun SavedRecording.date(): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault())
         .format(startedAt)
